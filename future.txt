@@ -1,0 +1,219 @@
+# Web Workers Performance Optimization Plan
+
+## Engine Classification by Parallelizability
+
+**Tier 1 - Easy Parallelization (70% of effects):**
+- **BitmapperEngine** - Block sampling, split by row chunks
+- **HalftoneEngine** - CMYK dot rendering, split by row chunks
+- **GlyphEngine** - Character grid, split by block rows
+- **StipplingEngine** - Random dots, embarrassingly parallel
+- **ChromaticEngine** - Channel offsets, split by row chunks
+- **CirclePackEngine** - Metaball field, split by row chunks (after circle packing)
+- **CircuitBenderEngine** - Bit wiring triple loop, split by row chunks
+- **OldCBEngine** - Interlace rows, split by even/odd chunks
+
+**Tier 2 - Medium Parallelization (20%):**
+- **PlotterEngine** - Row-by-row waves, natural row splits
+- **QuadtreeEngine** - Tree building sequential, but leaf rendering can be split
+- **SpiralEngine** - Pre-calculate path points, split rendering by segments
+
+**Tier 3 - Hard/Sequential (10%):**
+- **DiffusionEngine** - Error diffusion propagates sequentially (keep single-threaded)
+- **PixelSortEngine** - Sorting runs within rows/columns (keep single-threaded)
+
+## Architecture Design
+
+**1. Worker Pool System**
+```
+src/workers/
+├── workerPool.ts           # Pool manager (4 workers)
+├── imageWorker.ts          # Worker script entry point
+├── engines/                # Worker-compatible engine implementations
+│   ├── bitmapperWorker.ts
+│   ├── halftoneWorker.ts
+│   └── ... (one per Tier 1 engine)
+└── types.ts                # Message protocol types
+```
+
+**2. Message Protocol**
+```typescript
+// Main → Worker
+type WorkerTask = {
+  id: string;
+  engine: ToolType;
+  imageData: ImageData;
+  settings: any;
+  quality: QualityLevel;
+  rowStart: number;
+  rowEnd: number;
+  totalWidth: number;
+  totalHeight: number;
+}
+
+// Worker → Main
+type WorkerResult = {
+  id: string;
+  rowStart: number;
+  rowEnd: number;
+  pixels: Uint8ClampedArray;
+  error?: string;
+}
+```
+
+**3. Splitting Strategy**
+
+For a 2400×1600 image with 4 workers:
+- Worker 1: rows 0-399
+- Worker 2: rows 400-799
+- Worker 3: rows 800-1199
+- Worker 4: rows 1200-1599
+
+For neighbor-dependent effects (ChromaticEngine, CircuitBenderEngine):
+- Add 10px overlap padding on chunk boundaries
+- Workers process full data but only return their assigned rows
+
+## Implementation Phases
+
+**Phase 1: Worker Infrastructure (Foundation)**
+- Create WorkerPool class with 4 workers
+- Implement message protocol and task distribution
+- Add worker detection and fallback to single-threaded
+- Expected effort: ~150 lines
+
+**Phase 2: Port Tier 1 Engines (Biggest Impact)**
+Priority order by usage/performance gain:
+1. **CircuitBenderEngine** - Triple nested loop, 8-16x speedup expected
+2. **HalftoneEngine** - Complex CMYK calculations, 6-10x speedup
+3. **CirclePackEngine** - Metaball calculations per pixel, 8-12x speedup
+4. **BitmapperEngine** - Block analysis, 4-6x speedup
+5. **GlyphEngine** - Character lookups, 4-6x speedup
+6. **ChromaticEngine** - Channel offsets with blur, 3-5x speedup
+7. **StipplingEngine** - Already fast, 2-3x speedup
+8. **OldCBEngine** - Simple operations, 2-3x speedup
+
+**Phase 3: Port Tier 2 Engines (Moderate Impact)**
+- PlotterEngine, QuadtreeEngine, SpiralEngine
+- Expected 2-4x speedup
+
+**Phase 4: Skip Tier 3 (Minimal Benefit)**
+- DiffusionEngine and PixelSortEngine remain single-threaded
+- Sequential dependencies make parallelization complex with minimal gains
+
+## Code Structure Changes
+
+**New Files:**
+```typescript
+// src/workers/workerPool.ts
+export class WorkerPool {
+  private workers: Worker[] = [];
+  private taskQueue: WorkerTask[] = [];
+  private activeJobs = new Map<string, ...>();
+
+  constructor(size: number = 4) { /* ... */ }
+
+  async processImage(
+    engine: ToolType,
+    imageData: ImageData,
+    settings: any,
+    quality: QualityLevel
+  ): Promise<ImageData> {
+    // Split into chunks, distribute to workers, recombine
+  }
+}
+
+// src/workers/imageWorker.ts
+self.onmessage = (e: MessageEvent<WorkerTask>) => {
+  const { engine, imageData, settings, rowStart, rowEnd } = e.data;
+
+  switch (engine) {
+    case 'circuitbender':
+      const result = processCircuitBender(imageData, settings, rowStart, rowEnd);
+      self.postMessage({ id: e.data.id, rowStart, rowEnd, pixels: result });
+      break;
+    // ... other engines
+  }
+};
+```
+
+**Modified Files:**
+```typescript
+// src/engines/BaseEngine.ts
+abstract class BaseEngine<T> {
+  // Add worker-aware render method
+  async renderWithWorkers?(
+    canvas: HTMLCanvasElement,
+    image: HTMLImageElement,
+    settings: T,
+    quality: QualityLevel,
+    workerPool: WorkerPool
+  ): Promise<void>;
+}
+
+// src/App.tsx
+const workerPoolRef = useRef<WorkerPool>(new WorkerPool(4));
+
+const renderImage = useCallback(async () => {
+  const engine = engines[activeTool];
+
+  // Use workers for Tier 1 engines
+  if (engine.renderWithWorkers && WORKER_ENABLED_ENGINES.includes(activeTool)) {
+    await engine.renderWithWorkers(canvasRef.current!, image, settings, quality, workerPoolRef.current);
+  } else {
+    engine.render(canvasRef.current!, image, settings, quality);
+  }
+}, [...]);
+```
+
+## Performance Expectations
+
+**Original (Single-threaded) vs Workers (4-core):**
+- CircuitBender 2400px: 1200ms → 150ms (8x faster)
+- Halftone 2400px: 800ms → 100ms (8x faster)
+- CirclePack 2400px: 2000ms → 200ms (10x faster)
+- Bitmapper 2400px: 400ms → 80ms (5x faster)
+- Glyph 2400px: 600ms → 120ms (5x faster)
+- Chromatic 2400px: 300ms → 75ms (4x faster)
+
+**Benefits:**
+- Live update becomes viable for complex effects
+- Original quality (4000×3000px) becomes practical
+- Webcam live feed becomes possible for Tier 1 effects
+
+## Potential Issues & Solutions
+
+**Issue 1: Shared Memory Constraints**
+- Solution: Use Transferable objects for ImageData (zero-copy)
+- Workers receive ownership, transfer back results
+
+**Issue 2: Worker Overhead**
+- For small images (<800px), workers slower due to setup cost
+- Solution: Only use workers when width × height > 640,000 pixels
+
+**Issue 3: Browser Compatibility**
+- Safari sometimes limits workers
+- Solution: Feature detection, graceful fallback to single-threaded
+
+**Issue 4: Debugging Difficulty**
+- Worker code harder to debug
+- Solution: Keep original engine code, add USE_WORKERS flag for A/B testing
+
+## Implementation Strategy
+
+**Recommended Approach:**
+1. Start with **CircuitBenderEngine** (your newest effect, most complex)
+2. Validate architecture works perfectly
+3. Create reusable patterns/utilities
+4. Port remaining Tier 1 engines using established pattern
+5. Add simple UI toggle: "Use GPU Acceleration (experimental)"
+
+**Estimated Total Work:**
+- Phase 1 (Infrastructure): ~200 lines, 2-3 hours
+- Phase 2 (8 Tier 1 engines): ~800 lines, 6-8 hours
+- Phase 3 (3 Tier 2 engines): ~300 lines, 2-3 hours
+- **Total: ~1300 lines, 10-14 hours of development**
+
+**Testing Plan:**
+- Visual regression testing (output must be pixel-perfect identical)
+- Performance benchmarking on 1200px, 2400px, original
+- Cross-browser testing (Chrome, Firefox, Safari)
+- Mobile testing (fewer cores, may need adaptive worker count)

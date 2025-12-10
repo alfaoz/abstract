@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Abstraction</title>
+
+    <!-- React -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+    <!-- Babel (JSX Transform) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --panel: #0a0a0a;
+            --border: #333;
+            --accent: #e5e5e5;
+            --text-main: #e5e5e5;
+            --text-dim: #666;
+            --font-main: 'EB Garamond', serif;
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--bg);
+            color: var(--text-main);
+            cursor: crosshair;
+            overflow-x: hidden;
+            height: 100vh;
+            margin: 0;
+        }
+
+        ::selection {
+            background: var(--accent);
+            color: var(--bg);
+        }
+
+        button { cursor: crosshair; }
+
+        .border-r-util { border-right: 1px solid var(--border); }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 1px;
+            background: var(--border);
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 12px;
+            width: 12px;
+            background: #000;
+            border: 1px solid var(--accent);
+            margin-top: -6px;
+            border-radius: 50%;
+        }
+
+        input[type=range]:hover::-webkit-slider-thumb {
+            background: var(--accent);
+            border-color: #000;
+        }
+
+        input[type=range]:focus { outline: none; }
+
+        .tag-tip {
+            background: #222;
+            color: var(--accent);
+            font-weight: 500;
+            padding: 2px 6px;
+            font-size: 11px;
+            border-radius: 2px;
+            margin-right: 8px;
+            font-family: var(--font-main);
+            font-style: italic;
+        }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+    </style>
+</head>
+
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    /* ==========================================
+       RENDERING ENGINES
+       ========================================== */
+
+    const renderBitmapper = (canvas, image, settings) => {
+        if (!image || !canvas) return;
+
+        const w = 1200;
+        const scale = w / image.width;
+        const h = image.height * scale;
+
+        canvas.width = w;
+        canvas.height = h;
+
+        const ctx = canvas.getContext('2d');
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = w;
+        offCanvas.height = h;
+        const offCtx = offCanvas.getContext('2d');
+        offCtx.drawImage(image, 0, 0, w, h);
+
+        const blockSize = Math.max(4, Math.floor(w / settings.resolution));
+        const imgData = offCtx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = settings.color;
+
+        for (let y = 0; y < h; y += blockSize) {
+            for (let x = 0; x < w; x += blockSize) {
+                let lumaSum = 0, aSum = 0, count = 0;
+                const step = Math.max(1, Math.floor(blockSize / 4));
+
+                for (let dy = 0; dy < blockSize; dy += step) {
+                    for (let dx = 0; dx < blockSize; dx += step) {
+                        const nx = x + dx;
+                        const ny = y + dy;
+                        if (nx < w && ny < h) {
+                            const i = (ny * w + nx) * 4;
+                            const r = data[i];
+                            const g = data[i + 1];
+                            const b = data[i + 2];
+                            const a = data[i + 3];
+
+                            lumaSum += (0.299 * r + 0.587 * g + 0.114 * b);
+                            aSum += a;
+                            count++;
+                        }
+                    }
+                }
+
+                if (count === 0) continue;
+
+                const avgLuma = lumaSum / count;
+                const avgA = aSum / count;
+
+                let draw = false;
+                if (avgA > 50) {
+                    if (avgLuma < settings.threshold) draw = true;
+                    if (avgA < 250 && avgA > 20) draw = true;
+                }
+
+                if (draw) {
+                    ctx.fillRect(x, y, blockSize, blockSize);
+                }
+            }
+        }
+    };
+
+    const renderHalftone = (canvas, image, settings) => {
+        if (!image || !canvas) return;
+
+        const ctx = canvas.getContext('2d');
+        const MAX_WIDTH = 1200;
+        let width = image.width;
+        let height = image.height;
+
+        if (width > MAX_WIDTH) {
+            const scale = MAX_WIDTH / width;
+            width = MAX_WIDTH;
+            height = height * scale;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+
+        const hidden = document.createElement('canvas');
+        hidden.width = width;
+        hidden.height = height;
+        const hCtx = hidden.getContext('2d');
+        hCtx.drawImage(image, 0, 0, width, height);
+        const imageData = hCtx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+
+        const channels = [
+            { color: 'cyan',    angle: 15, key: 'c' },
+            { color: 'magenta', angle: 75, key: 'm' },
+            { color: 'yellow',  angle: 0,  key: 'y' },
+            { color: 'black',   angle: 45, key: 'k' }
+        ];
+
+        ctx.globalCompositeOperation = 'multiply';
+
+        const spacing = parseInt(settings.spacing);
+        const maxRadius = spacing / 2 * settings.intensity;
+
+        channels.forEach(channel => {
+            ctx.save();
+            ctx.fillStyle = channel.color;
+            ctx.translate(width / 2, height / 2);
+            const rad = (channel.angle * Math.PI) / 180;
+            ctx.rotate(rad);
+
+            const diag = Math.sqrt(width * width + height * height);
+            const limit = diag / 2;
+            const start = Math.floor(-limit / spacing) * spacing;
+
+            for (let y = start; y < limit; y += spacing) {
+                for (let x = start; x < limit; x += spacing) {
+                    const srcX = (x * Math.cos(rad) - y * Math.sin(rad)) + width / 2;
+                    const srcY = (x * Math.sin(rad) + y * Math.cos(rad)) + height / 2;
+
+                    if (srcX >= 0 && srcX < width && srcY >= 0 && srcY < height) {
+                        const idx = (Math.floor(srcY) * width + Math.floor(srcX)) * 4;
+                        const r = data[idx];
+                        const g = data[idx + 1];
+                        const b = data[idx + 2];
+
+                        let c = 1 - (r / 255);
+                        let m = 1 - (g / 255);
+                        let yVal = 1 - (b / 255);
+                        let k = Math.min(c, m, yVal) * settings.blackLevel;
+
+                        c = (c - k) / (1 - k || 0.1);
+                        m = (m - k) / (1 - k || 0.1);
+                        yVal = (yVal - k) / (1 - k || 0.1);
+
+                        let intensity = 0;
+                        if (channel.key === 'c') intensity = c;
+                        if (channel.key === 'm') intensity = m;
+                        if (channel.key === 'y') intensity = yVal;
+                        if (channel.key === 'k') intensity = k;
+
+                        if (intensity > 0.02) {
+                            const radius = Math.max(0, intensity * maxRadius);
+                            ctx.beginPath();
+                            ctx.arc(x, y, radius, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                }
+            }
+            ctx.restore();
+        });
+
+        ctx.globalCompositeOperation = 'source-over';
+    };
+
+    const renderGlyph = (canvas, image, settings) => {
+        if (!image || !canvas) return;
+
+        const w = 1200;
+        const scale = w / image.width;
+        const h = image.height * scale;
+
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = w;
+        offCanvas.height = h;
+        const offCtx = offCanvas.getContext('2d');
+        offCtx.drawImage(image, 0, 0, w, h);
+        const imgData = offCtx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+
+        const bg = settings.invert ? '#fff' : '#000';
+        const fg = settings.invert ? '#000' : '#fff';
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = fg;
+
+        const fontSize = Math.max(6, settings.resolution);
+        ctx.font = `${fontSize}px monospace`;
+        ctx.textBaseline = 'top';
+
+        const chars = settings.chars || ' .:-=+*#%@';
+        const contrastFactor = (259 * (settings.contrast + 255)) / (255 * (259 - settings.contrast));
+
+        for (let y = 0; y < h; y += fontSize) {
+            for (let x = 0; x < w; x += fontSize * 0.6) {
+                let lumaSum = 0;
+                let count = 0;
+
+                for (let dy = 0; dy < fontSize; dy += 2) {
+                    for (let dx = 0; dx < fontSize * 0.6; dx += 2) {
+                        const nx = Math.floor(x + dx);
+                        const ny = Math.floor(y + dy);
+                        if (nx < w && ny < h) {
+                            const i = (ny * w + nx) * 4;
+                            const r = data[i];
+                            const g = data[i + 1];
+                            const b = data[i + 2];
+                            lumaSum += (0.299 * r + 0.587 * g + 0.114 * b);
+                            count++;
+                        }
+                    }
+                }
+
+                if (count === 0) continue;
+                let avgLuma = lumaSum / count;
+
+                avgLuma = contrastFactor * (avgLuma - 128) + 128;
+                avgLuma = Math.max(0, Math.min(255, avgLuma));
+
+                const charIndex = Math.min(chars.length - 1, Math.floor((avgLuma / 255) * chars.length));
+                const char = chars[charIndex];
+
+                ctx.fillText(char, x, y);
+            }
+        }
+    };
+
+    const renderPlotter = (canvas, image, settings) => {
+        if (!image || !canvas) return;
+
+        const w = 1200;
+        const scale = w / image.width;
+        const h = image.height * scale;
+
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = w;
+        offCanvas.height = h;
+        const offCtx = offCanvas.getContext('2d');
+        offCtx.drawImage(image, 0, 0, w, h);
+        const imgData = offCtx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+
+        const bg = settings.invert ? '#000' : '#fff';
+        const stroke = settings.invert ? '#fff' : '#000';
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = settings.thickness || 1;
+
+        const spacing = Math.max(4, settings.spacing);
+        const amplitude = settings.amplitude;
+
+        for (let y = spacing; y < h; y += spacing) {
+            ctx.beginPath();
+            for (let x = 0; x < w; x++) {
+                const i = (Math.floor(y) * w + x) * 4;
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                const luma = (0.299 * r + 0.587 * g + 0.114 * b);
+
+                const offset = ((255 - luma) / 255) * amplitude;
+
+                if (x === 0) {
+                    ctx.moveTo(x, y - offset);
+                } else {
+                    ctx.lineTo(x, y - offset);
+                }
+            }
+            ctx.stroke();
+        }
+    };
+
+    const renderDiffusion = (canvas, image, settings) => {
+        if (!image || !canvas) return;
+
+        const w = 1200;
+        const scale = w / image.width;
+        const h = image.height * scale;
+
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+
+        ctx.drawImage(image, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        const width = imgData.width;
+        const height = imgData.height;
+
+        const threshold = settings.threshold;
+        const bleed = settings.errorBleed || 1.0;
+        const pattern = settings.pattern || 'floyd';
+
+        const distributeError = (data, i, error) => {
+            data[i] = Math.min(255, Math.max(0, data[i] + error));
+            data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + error));
+            data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + error));
+        };
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const i = (y * width + x) * 4;
+                const oldR = data[i];
+                const oldG = data[i + 1];
+                const oldB = data[i + 2];
+
+                const gray = 0.299 * oldR + 0.587 * oldG + 0.114 * oldB;
+                const newPixel = gray < threshold ? 0 : 255;
+
+                data[i] = newPixel;
+                data[i + 1] = newPixel;
+                data[i + 2] = newPixel;
+
+                const quantError = (gray - newPixel) * bleed;
+
+                if (pattern === 'floyd') {
+                    if (x + 1 < width)
+                        distributeError(data, (y * width + (x + 1)) * 4, quantError * 7 / 16);
+                    if (x - 1 >= 0 && y + 1 < height)
+                        distributeError(data, ((y + 1) * width + (x - 1)) * 4, quantError * 3 / 16);
+                    if (y + 1 < height)
+                        distributeError(data, ((y + 1) * width + x) * 4, quantError * 5 / 16);
+                    if (x + 1 < width && y + 1 < height)
+                        distributeError(data, ((y + 1) * width + (x + 1)) * 4, quantError / 16);
+                } else if (pattern === 'atkinson') {
+                    if (x + 1 < width)
+                        distributeError(data, (y * width + (x + 1)) * 4, quantError / 8);
+                    if (x + 2 < width)
+                        distributeError(data, (y * width + (x + 2)) * 4, quantError / 8);
+                    if (x - 1 >= 0 && y + 1 < height)
+                        distributeError(data, ((y + 1) * width + (x - 1)) * 4, quantError / 8);
+                    if (y + 1 < height)
+                        distributeError(data, ((y + 1) * width + x) * 4, quantError / 8);
+                    if (x + 1 < width && y + 1 < height)
+                        distributeError(data, ((y + 1) * width + (x + 1)) * 4, quantError / 8);
+                    if (y + 2 < height)
+                        distributeError(data, ((y + 2) * width + x) * 4, quantError / 8);
+                } else if (pattern === 'lite') {
+                    if (x + 1 < width)
+                        distributeError(data, (y * width + (x + 1)) * 4, quantError * 0.5);
+                    if (y + 1 < height)
+                        distributeError(data, ((y + 1) * width + x) * 4, quantError * 0.5);
+                }
+            }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+    };
+
+    /* ==========================================
+       CONSTANTS
+       ========================================== */
+
+    const COLOR_PALETTE = [
+        '#2563EB', '#ffffff', '#DC2626',
+        '#16A34A', '#EAB308', '#9333EA',
+        '#F97316', '#06B6D4', '#EC4899',
+        '#525252', '#84CC16', '#000000'
+    ];
+
+    const GLYPH_PRESETS = [
+        { name: 'standard', chars: ' .:-=+*#%@' },
+        { name: 'blocks',   chars: ' ░▒▓█' },
+        { name: 'minimal',  chars: ' .#' },
+        { name: 'binary',   chars: '01' },
+        { name: 'braille',  chars: '⠀⠁⠃⠇⡇⣇⣧⣷⣿' },
+        { name: 'dense',    chars: ' .,;:!?*#$@' },
+        { name: 'slashes',  chars: ' /\\|' },
+        { name: 'matrix',   chars: '日ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂｵﾘ' },
+    ];
+
+    /* ==========================================
+       REUSABLE COMPONENTS - DEFINED OUTSIDE APP
+       ========================================== */
+
+    const SliderControl = ({ label, value, suffix = '', min, max, step, onChange }) => (
+        <div className="group">
+            <div className="flex justify-between items-baseline mb-3">
+                <h2 className="text-xl italic text-[#ccc]">{label}</h2>
+                <span className="text-xs text-[var(--text-dim)]">{value}{suffix}</span>
+            </div>
+            <input
+                type="range"
+                min={min}
+                max={max}
+                step={step}
+                value={value}
+                onChange={(e) => {
+                    const val = step ? parseFloat(e.target.value) : parseInt(e.target.value);
+                    onChange(val);
+                }}
+            />
+        </div>
+    );
+
+    const CheckboxControl = ({ label, checked, onChange }) => (
+        <div className="group flex items-center justify-between">
+            <h2 className="text-xl italic text-[#ccc]">{label}</h2>
+            <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => onChange(e.target.checked)}
+                className="accent-[#e5e5e5]"
+            />
+        </div>
+    );
+
+    /* ==========================================
+       MAIN APPLICATION
+       ========================================== */
+
+    const App = () => {
+        const [activeTool, setActiveTool] = useState('bitmapper');
+        const [image, setImage] = useState(null);
+        const [imgDims, setImgDims] = useState({ w: 0, h: 0 });
+
+        const [bmSettings, setBmSettings] = useState({
+            resolution: 60,
+            threshold: 120,
+            color: '#2563EB'
+        });
+
+        const [htSettings, setHtSettings] = useState({
+            spacing: 12,
+            intensity: 1.1,
+            blackLevel: 0.8
+        });
+
+        const [glSettings, setGlSettings] = useState({
+            resolution: 12,
+            contrast: 0,
+            chars: ' .:-=+*#%@',
+            invert: false
+        });
+
+        const [plSettings, setPlSettings] = useState({
+            spacing: 8,
+            amplitude: 10,
+            invert: false,
+            thickness: 1
+        });
+
+        const [dfSettings, setDfSettings] = useState({
+            threshold: 128,
+            errorBleed: 1.0,
+            pattern: 'floyd'
+        });
+
+        const canvasRef = useRef(null);
+        const fileInputRef = useRef(null);
+
+        useEffect(() => {
+            lucide.createIcons();
+        }, []);
+
+        useEffect(() => {
+            if (!image || !canvasRef.current) return;
+
+            const renderers = {
+                bitmapper: () => renderBitmapper(canvasRef.current, image, bmSettings),
+                halftone:  () => renderHalftone(canvasRef.current, image, htSettings),
+                glyph:     () => renderGlyph(canvasRef.current, image, glSettings),
+                plotter:   () => renderPlotter(canvasRef.current, image, plSettings),
+                diffusion: () => renderDiffusion(canvasRef.current, image, dfSettings),
+            };
+
+            renderers[activeTool]?.();
+        }, [image, activeTool, bmSettings, htSettings, glSettings, plSettings, dfSettings]);
+
+        const handleFile = (file) => {
+            if (!file || !file.type.startsWith('image/')) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    setImage(img);
+                    setImgDims({ w: img.width, h: img.height });
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
+        const handleDrop = (e) => {
+            e.preventDefault();
+            handleFile(e.dataTransfer.files[0]);
+        };
+
+        const handleClear = (e) => {
+            e.stopPropagation();
+            setImage(null);
+            if (fileInputRef.current) {
+                fileInputRef.current.value = '';
+            }
+        };
+
+        const downloadImage = () => {
+            if (!canvasRef.current) return;
+            const link = document.createElement('a');
+            link.download = `${activeTool}_${Date.now()}.png`;
+            link.href = canvasRef.current.toDataURL();
+            link.click();
+        };
+
+        const renderToolTabs = () => {
+            const tools = ['bitmapper', 'halftone', 'glyph', 'plotter', 'diffusion'];
+            return (
+                <div className="flex flex-wrap border-b border-[#333]">
+                    {tools.map(tool => (
+                        <button
+                            key={tool}
+                            onClick={() => setActiveTool(tool)}
+                            className={`flex-1 pb-2 text-sm italic transition-colors ${
+                                activeTool === tool
+                                    ? 'text-[#e5e5e5] border-b border-[#e5e5e5]'
+                                    : 'text-[#666] hover:text-[#999]'
+                            }`}
+                        >
+                            {tool}
+                        </button>
+                    ))}
+                </div>
+            );
+        };
+
+        const renderBitmapperControls = () => (
+            <>
+                <SliderControl
+                    label="grid_density"
+                    value={bmSettings.resolution}
+                    suffix="px"
+                    min={10} max={150}
+                    onChange={(v) => setBmSettings(prev => ({...prev, resolution: v}))}
+                />
+                <p className="text-[12px] text-[var(--text-dim)] -mt-8 mb-6 leading-relaxed">
+                    Controls the size of the abstraction blocks.
+                </p>
+
+                <SliderControl
+                    label="sensitivity"
+                    value={bmSettings.threshold}
+                    min={0} max={255}
+                    onChange={(v) => setBmSettings(prev => ({...prev, threshold: v}))}
+                />
+                <p className="text-[12px] text-[var(--text-dim)] -mt-8 mb-6 leading-relaxed">
+                    Luminance cutoff point.
+                </p>
+
+                <div>
+                    <div className="flex justify-between items-baseline mb-4">
+                        <h2 className="text-xl italic text-[#ccc]">ink</h2>
+                        <span className="text-xs text-[var(--text-dim)] uppercase">{bmSettings.color}</span>
+                    </div>
+                    <div className="grid grid-cols-6 gap-2">
+                        {COLOR_PALETTE.map(c => (
+                            <div
+                                key={c}
+                                onClick={() => setBmSettings(prev => ({...prev, color: c}))}
+                                className="w-full aspect-square cursor-crosshair border transition-all duration-300"
+                                style={{
+                                    backgroundColor: c,
+                                    borderColor: bmSettings.color === c ? '#e5e5e5' : '#222'
+                                }}
+                            />
+                        ))}
+                    </div>
+                    <div className="mt-2 relative">
+                        <button className="text-[11px] text-[var(--text-dim)] hover:text-[#e5e5e5] underline decoration-[#333] underline-offset-4 italic">
+                            custom_hex
+                        </button>
+                        <input
+                            type="color"
+                            className="absolute left-0 top-0 w-16 opacity-0 cursor-crosshair"
+                            value={bmSettings.color}
+                            onChange={(e) => setBmSettings(prev => ({...prev, color: e.target.value}))}
+                        />
+                    </div>
+                </div>
+            </>
+        );
+
+        const renderHalftoneControls = () => (
+            <>
+                <SliderControl
+                    label="grid_spacing"
+                    value={htSettings.spacing}
+                    suffix="px"
+                    min={4} max={40}
+                    onChange={(v) => setHtSettings(prev => ({...prev, spacing: v}))}
+                />
+                <SliderControl
+                    label="dot_scale"
+                    value={htSettings.intensity}
+                    suffix="x"
+                    min={0.5} max={2.5} step={0.1}
+                    onChange={(v) => setHtSettings(prev => ({...prev, intensity: v}))}
+                />
+                <SliderControl
+                    label="key_depth"
+                    value={Math.round(htSettings.blackLevel * 100)}
+                    suffix="%"
+                    min={0} max={100}
+                    onChange={(v) => setHtSettings(prev => ({...prev, blackLevel: v / 100}))}
+                />
+            </>
+        );
+
+        const renderGlyphControls = () => (
+            <>
+                <SliderControl
+                    label="font_size"
+                    value={glSettings.resolution}
+                    suffix="px"
+                    min={6} max={48}
+                    onChange={(v) => setGlSettings(prev => ({...prev, resolution: v}))}
+                />
+                <SliderControl
+                    label="contrast"
+                    value={glSettings.contrast}
+                    min={-100} max={100}
+                    onChange={(v) => setGlSettings(prev => ({...prev, contrast: v}))}
+                />
+
+                <div className="group">
+                    <div className="flex justify-between items-baseline mb-3">
+                        <h2 className="text-xl italic text-[#ccc]">charset</h2>
+                    </div>
+                    <input
+                        type="text"
+                        className="w-full bg-[#0a0a0a] border border-[#333] p-2 text-xs text-[#e5e5e5] font-mono focus:outline-none focus:border-[#666]"
+                        value={glSettings.chars}
+                        onChange={(e) => setGlSettings(prev => ({...prev, chars: e.target.value}))}
+                    />
+                    <select
+                        className="w-full bg-[#0a0a0a] border border-[#333] border-t-0 p-2 text-xs text-[#e5e5e5] font-mono focus:outline-none focus:border-[#666] cursor-pointer"
+                        value={glSettings.chars}
+                        onChange={(e) => setGlSettings(prev => ({...prev, chars: e.target.value}))}
+                    >
+                        <option value={glSettings.chars} disabled>presets</option>
+                        {GLYPH_PRESETS.map(preset => (
+                            <option key={preset.name} value={preset.chars}>
+                                {preset.name} — {preset.chars}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                <CheckboxControl
+                    label="invert_colors"
+                    checked={glSettings.invert}
+                    onChange={(v) => setGlSettings(prev => ({...prev, invert: v}))}
+                />
+            </>
+        );
+
+        const renderPlotterControls = () => (
+            <>
+                <SliderControl
+                    label="line_spacing"
+                    value={plSettings.spacing}
+                    suffix="px"
+                    min={4} max={50}
+                    onChange={(v) => setPlSettings(prev => ({...prev, spacing: v}))}
+                />
+                <SliderControl
+                    label="amplitude"
+                    value={plSettings.amplitude}
+                    min={0} max={100}
+                    onChange={(v) => setPlSettings(prev => ({...prev, amplitude: v}))}
+                />
+                <SliderControl
+                    label="line_width"
+                    value={plSettings.thickness}
+                    suffix="px"
+                    min={0.5} max={5} step={0.5}
+                    onChange={(v) => setPlSettings(prev => ({...prev, thickness: v}))}
+                />
+                <CheckboxControl
+                    label="invert_colors"
+                    checked={plSettings.invert}
+                    onChange={(v) => setPlSettings(prev => ({...prev, invert: v}))}
+                />
+            </>
+        );
+
+        const renderDiffusionControls = () => (
+            <>
+                <SliderControl
+                    label="threshold"
+                    value={dfSettings.threshold}
+                    min={0} max={255}
+                    onChange={(v) => setDfSettings(prev => ({...prev, threshold: v}))}
+                />
+                <SliderControl
+                    label="error_bleed"
+                    value={dfSettings.errorBleed}
+                    suffix="x"
+                    min={0} max={3} step={0.1}
+                    onChange={(v) => setDfSettings(prev => ({...prev, errorBleed: v}))}
+                />
+
+                <div className="group">
+                    <div className="flex justify-between items-baseline mb-3">
+                        <h2 className="text-xl italic text-[#ccc]">matrix</h2>
+                        <span className="text-xs text-[var(--text-dim)] uppercase">{dfSettings.pattern}</span>
+                    </div>
+                    <div className="flex gap-2">
+                        {['floyd', 'atkinson', 'lite'].map(p => (
+                            <button
+                                key={p}
+                                onClick={() => setDfSettings(prev => ({...prev, pattern: p}))}
+                                className={`flex-1 py-2 text-xs border transition-colors ${
+                                    dfSettings.pattern === p
+                                        ? 'border-[#e5e5e5] text-[#e5e5e5]'
+                                        : 'border-[#333] text-[#666] hover:border-[#666]'
+                                }`}
+                            >
+                                {p}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </>
+        );
+
+        const getToolTip = () => {
+            const tips = {
+                bitmapper: 'Output preserves transparency.',
+                halftone:  'Simulates CMYK print process.',
+                glyph:     'ASCII character mapping.',
+                plotter:   'Topographic line plotting.',
+                diffusion: 'Floyd-Steinberg error diffusion.',
+            };
+            return tips[activeTool];
+        };
+
+        return (
+            <div className="flex flex-col md:flex-row h-screen w-screen overflow-hidden">
+
+                <aside className="w-full md:w-[320px] bg-[var(--bg)] border-r-util flex flex-col z-20 flex-shrink-0 overflow-y-auto custom-scroll p-8">
+
+                    <div className="mb-8">
+                        <h1 className="text-4xl italic mb-2 leading-none tracking-tight">digital_abstraction</h1>
+                        <p className="text-xs text-[var(--text-dim)] italic mb-6">various tools.</p>
+                        {renderToolTabs()}
+                    </div>
+
+                    <div className="flex flex-col gap-10">
+                        {activeTool === 'bitmapper' && renderBitmapperControls()}
+                        {activeTool === 'halftone' && renderHalftoneControls()}
+                        {activeTool === 'glyph' && renderGlyphControls()}
+                        {activeTool === 'plotter' && renderPlotterControls()}
+                        {activeTool === 'diffusion' && renderDiffusionControls()}
+
+                        <div className="mt-4 pt-8 border-t border-[#111]">
+                            <div className="flex items-center text-xs text-[#666] mb-4">
+                                <span className="tag-tip"></span>
+                                <span className="italic">{getToolTip()}</span>
+                            </div>
+                            <button
+                                onClick={downloadImage}
+                                disabled={!image}
+                                className="w-full text-left text-xl italic hover:text-[#e5e5e5] text-[#666] disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
+                            >
+                                export_image &rarr;
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="mt-auto pt-12">
+                        <p className="text-[10px] text-[#333] italic">&copy; 2025 alfaoz.dev</p>
+                    </div>
+                </aside>
+
+                <main className="flex-1 relative bg-[var(--bg)] flex items-center justify-center overflow-hidden p-8">
+
+                    <div
+                        className={`relative w-full h-full max-w-4xl max-h-[90vh] flex items-center justify-center border transition-colors bg-[#0a0a0a] cursor-crosshair overflow-hidden ${
+                            image ? 'border-[#1a1a1a]' : 'border-[#1a1a1a] hover:border-[#333]'
+                        }`}
+                        onDragOver={(e) => { e.preventDefault(); e.currentTarget.style.borderColor = '#444'; }}
+                        onDragLeave={(e) => { e.preventDefault(); e.currentTarget.style.borderColor = '#1a1a1a'; }}
+                        onDrop={handleDrop}
+                        onClick={() => !image && fileInputRef.current.click()}
+                    >
+                        <input
+                            type="file"
+                            ref={fileInputRef}
+                            className="hidden"
+                            accept="image/*"
+                            onChange={(e) => handleFile(e.target.files[0])}
+                        />
+
+                        {!image && (
+                            <div className="text-center w-full max-w-md pointer-events-none">
+                                <p className="text-sm text-[#444] italic">
+                                    Drag and drop file here<br/>
+                                    <span className="text-[#333]">or click to browse local</span>
+                                </p>
+                            </div>
+                        )}
+
+                        <canvas
+                            ref={canvasRef}
+                            className={`absolute max-w-full max-h-full object-contain transition-opacity duration-500 ${
+                                image ? 'opacity-100' : 'opacity-0'
+                            }`}
+                            style={{ imageRendering: 'pixelated' }}
+                        />
+
+                        {image && (
+                            <div className="absolute bottom-0 right-0 p-4">
+                                <p className="text-[11px] text-[#444] text-right italic">
+                                    SRC: {imgDims.w}x{imgDims.h} px
+                                </p>
+                            </div>
+                        )}
+
+                        {image && (
+                            <button
+                                onClick={handleClear}
+                                className="absolute top-0 right-0 m-4 text-[#333] hover:text-[#666] text-xs italic"
+                            >
+                                [ clear ]
+                            </button>
+                        )}
+                    </div>
+
+                </main>
+            </div>
+        );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+</script>
+</body>
+</html>
