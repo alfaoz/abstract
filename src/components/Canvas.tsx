@@ -61,7 +61,7 @@ export const Canvas: React.FC<CanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`relative w-full h-full max-w-4xl flex items-center justify-center border transition-colors bg-[#0a0a0a] overflow-hidden ${
+      className={`relative w-full h-full flex items-center justify-center border transition-colors bg-checkered overflow-hidden ${
         image ? 'border-[#1a1a1a]' : 'border-[#1a1a1a]'
       }`}
       style={{ maxHeight }}

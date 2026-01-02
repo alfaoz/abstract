@@ -17,7 +17,9 @@ import {
   ImageDimensions
 } from './types';
 import { engines } from './engines';
-import { Sidebar } from './components/Sidebar';
+import { Header } from './components/Header';
+import { ToolRail } from './components/ToolRail';
+import { ControlRail } from './components/ControlRail';
 import { Canvas } from './components/Canvas';
 import { ExportModal } from './components/ExportModal';
 import {
@@ -309,59 +311,62 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-screen w-screen overflow-hidden">
-      <Sidebar
-        activeTool={activeTool}
-        onToolChange={setActiveTool}
-        hasImage={!!image}
-        onExport={handleExport}
-        quality={quality}
-        onQualityChange={setQuality}
-      >
-        {renderControls()}
-      </Sidebar>
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#0a0a0a]">
+      <Header onExport={handleExport} hasImage={!!image} />
 
-      <main className="flex-1 relative bg-[var(--bg)] flex flex-col items-center justify-center overflow-hidden p-8">
-        <Canvas
-          image={image}
-          imgDims={imgDims}
-          onFileSelect={handleFileSelect}
-          onClear={handleClear}
-          onLoadExample={handleLoadExample}
-          canvasRef={canvasRef}
-          maxHeight={activeTool === 'circuitbender' && circuitbenderSettings.patchbayOpen ? '40vh' : '90vh'}
-        />
+      <div className="flex flex-1 overflow-hidden">
+        <ToolRail activeTool={activeTool} onToolChange={setActiveTool} />
 
-        {/* Patchbay Matrix - shown below canvas when open */}
-        {activeTool === 'circuitbender' && circuitbenderSettings.patchbayOpen && circuitbenderSettings.customMapping && (
-          <div className="w-full mt-4 max-h-[45vh] overflow-y-auto border-t-2 border-[#555] pt-4 bg-[#0a0a0a] px-4">
-            <PatchbayMatrix
-              mapping={circuitbenderSettings.useCustomMapping
-                ? circuitbenderSettings.customMapping
-                : getPreset(circuitbenderSettings.preset)}
-              onChange={(newMapping: Mapping3x8) => {
-                setCircuitbenderSettings({
-                  ...circuitbenderSettings,
-                  customMapping: newMapping,
-                  useCustomMapping: true
-                });
-              }}
-            />
-          </div>
-        )}
+        <main className="flex-1 relative flex flex-col items-center justify-center overflow-hidden p-8 bg-[#0a0a0a]">
+          <Canvas
+            image={image}
+            imgDims={imgDims}
+            onFileSelect={handleFileSelect}
+            onClear={handleClear}
+            onLoadExample={handleLoadExample}
+            canvasRef={canvasRef}
+            maxHeight={activeTool === 'circuitbender' && circuitbenderSettings.patchbayOpen ? '40vh' : '90vh'}
+          />
 
-        {isRendering && (
-          <div className="absolute top-4 right-4 px-4 py-2 bg-[#0a0a0a] border border-[#333] text-[#666] text-xs italic">
-            rendering...
-          </div>
-        )}
+          {/* Patchbay Matrix - shown below canvas when open */}
+          {activeTool === 'circuitbender' && circuitbenderSettings.patchbayOpen && circuitbenderSettings.customMapping && (
+            <div className="w-full mt-4 max-h-[45vh] overflow-y-auto border-t border-[#333] pt-4 bg-[#0a0a0a]">
+              <PatchbayMatrix
+                mapping={circuitbenderSettings.useCustomMapping
+                  ? circuitbenderSettings.customMapping
+                  : getPreset(circuitbenderSettings.preset)}
+                onChange={(newMapping: Mapping3x8) => {
+                  setCircuitbenderSettings({
+                    ...circuitbenderSettings,
+                    customMapping: newMapping,
+                    useCustomMapping: true
+                  });
+                }}
+              />
+            </div>
+          )}
 
-        {renderTime !== null && !isRendering && (
-          <div className="absolute top-4 right-4 px-4 py-2 bg-[#0a0a0a] border border-[#333] text-[#666] text-xs italic">
-            {renderTime.toFixed(0)}ms
-          </div>
-        )}
-      </main>
+          {isRendering && (
+            <div className="absolute top-4 right-4 px-4 py-2 bg-[#0a0a0a] border border-[#333] text-[#e5e5e5] text-xs italic z-10">
+              rendering...
+            </div>
+          )}
+
+          {renderTime !== null && !isRendering && (
+            <div className="absolute top-4 right-4 px-4 py-2 bg-[#0a0a0a] border border-[#333] text-[#666] text-xs italic z-10">
+              {renderTime.toFixed(0)}ms
+            </div>
+          )}
+        </main>
+
+        <ControlRail 
+          activeTool={activeTool}
+          quality={quality}
+          onQualityChange={setQuality}
+        >
+          {renderControls()}
+        </ControlRail>
+      </div>
 
       {showExportModal && (
         <ExportModal
