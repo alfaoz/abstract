@@ -25,7 +25,7 @@ export const ToolRail: React.FC<ToolRailProps> = ({ activeTool, onToolChange }) 
   return (
     <aside className="w-48 border-r border-[#333] bg-[#0a0a0a] flex flex-col flex-shrink-0 overflow-y-auto">
       <div className="p-4">
-        <h2 className="text-xs text-[#666] uppercase tracking-wider mb-4 font-sans">Tools</h2>
+        <h2 className="text-xs text-[#666] uppercase tracking-wider mb-4 italic">Tools</h2>
         <nav className="flex flex-col gap-1">
           {tools.map((tool) => (
             <button
@@ -44,7 +44,7 @@ export const ToolRail: React.FC<ToolRailProps> = ({ activeTool, onToolChange }) 
       </div>
       
       <div className="mt-auto p-4 border-t border-[#333]">
-         <a href="https://alfaoz.dev" target="_blank" rel="noreferrer" className="text-[10px] text-[#444] hover:text-[#666] transition-colors italic">
+         <a href="https://alfaoz.dev" target="_blank" rel="noreferrer" className="text-[11px] text-[#444] hover:text-[#666] transition-colors italic">
            &larr; alfaoz.dev
          </a>
       </div>

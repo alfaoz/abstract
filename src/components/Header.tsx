@@ -12,9 +12,6 @@ export const Header: React.FC<HeaderProps> = ({ onExport, hasImage }) => {
         <h1 className="text-xl italic tracking-tight text-[#e5e5e5]">
           digital_abstraction
         </h1>
-        <span className="text-xs text-[#666] italic border border-[#333] px-2 py-0.5 rounded-full">
-          beta
-        </span>
       </div>
       
       <div className="flex items-center gap-4">

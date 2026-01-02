@@ -41,9 +41,19 @@ import { PatchbayMatrix } from './components/controls/PatchbayMatrix';
 import { getPreset, type Mapping3x8 } from './engines/circuitbender';
 import { QualityLevel } from './utils/canvas';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { TOOL_DESCRIPTIONS } from './constants';
 
 export const App: React.FC = () => {
-  const [activeTool, setActiveTool] = useState<ToolType>('bitmapper');
+  // Helper to validate tool from URL
+  const getToolFromUrl = (): ToolType => {
+    const path = window.location.pathname.slice(1);
+    if (Object.keys(TOOL_DESCRIPTIONS).includes(path)) {
+      return path as ToolType;
+    }
+    return 'bitmapper';
+  };
+
+  const [activeTool, setActiveTool] = useState<ToolType>(getToolFromUrl());
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [imgDims, setImgDims] = useState<ImageDimensions>({ w: 0, h: 0 });
   const [showExportModal, setShowExportModal] = useState(false);
@@ -140,9 +150,29 @@ export const App: React.FC = () => {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  // Sync state with URL on popstate (back/forward)
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveTool(getToolFromUrl());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Sync URL with state change
+  const handleToolChange = (tool: ToolType) => {
+    setActiveTool(tool);
+    window.history.pushState(null, '', `/${tool}`);
+  };
+
   useEffect(() => {
     if (typeof (window as any).lucide !== 'undefined') {
       (window as any).lucide.createIcons();
+    }
+    // Ensure URL is correct on load (e.g. if root / was loaded)
+    const currentTool = getToolFromUrl();
+    if (window.location.pathname === '/' || window.location.pathname === '') {
+       window.history.replaceState(null, '', `/${currentTool}`);
     }
   }, []);
 
@@ -275,7 +305,7 @@ export const App: React.FC = () => {
   useKeyboardShortcuts({
     onExport: handleExport,
     onReset: resetSettings,
-    onToolChange: setActiveTool,
+    onToolChange: handleToolChange,
     onReRender: renderImage
   });
 
@@ -315,7 +345,7 @@ export const App: React.FC = () => {
       <Header onExport={handleExport} hasImage={!!image} />
 
       <div className="flex flex-1 overflow-hidden">
-        <ToolRail activeTool={activeTool} onToolChange={setActiveTool} />
+        <ToolRail activeTool={activeTool} onToolChange={handleToolChange} />
 
         <main className="flex-1 relative flex flex-col items-center justify-center overflow-hidden p-8 bg-[#0a0a0a]">
           <Canvas

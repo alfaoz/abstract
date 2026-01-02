@@ -23,7 +23,7 @@ export const BitmapperControls: React.FC<BitmapperControlsProps> = ({ settings, 
         max={150}
         onChange={(v) => updateSetting('resolution', v)}
       />
-      <p className="text-[12px] text-[var(--text-dim)] -mt-8 mb-6 leading-relaxed">
+      <p className="text-[12px] text-[var(--text-dim)] mb-4 leading-relaxed select-none -mt-6">
         Controls the size of the abstraction blocks.
       </p>
 
@@ -34,7 +34,7 @@ export const BitmapperControls: React.FC<BitmapperControlsProps> = ({ settings, 
         max={255}
         onChange={(v) => updateSetting('threshold', v)}
       />
-      <p className="text-[12px] text-[var(--text-dim)] -mt-8 mb-6 leading-relaxed">
+      <p className="text-[12px] text-[var(--text-dim)] mb-4 leading-relaxed select-none -mt-6">
         Luminance cutoff point.
       </p>
 

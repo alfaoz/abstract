@@ -8,8 +8,8 @@ interface ColorPickerProps {
 
 export const ColorPicker: React.FC<ColorPickerProps> = ({ selectedColor, onChange }) => {
   return (
-    <div>
-      <div className="flex justify-between items-baseline mb-4">
+    <div className="mb-4">
+      <div className="flex justify-between items-baseline mb-4 select-none">
         <h2 className="text-xl italic text-[#ccc]">ink</h2>
         <span className="text-xs text-[var(--text-dim)] uppercase">{selectedColor}</span>
       </div>

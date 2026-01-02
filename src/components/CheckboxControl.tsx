@@ -12,7 +12,7 @@ export const CheckboxControl: React.FC<CheckboxControlProps> = ({
   onChange
 }) => {
   return (
-    <div className="group flex items-center justify-between">
+    <div className="group flex items-center justify-between mb-4 select-none">
       <h2 className="text-xl italic text-[#ccc]">{label}</h2>
       <input
         type="checkbox"

@@ -25,8 +25,8 @@ export const SliderControl: React.FC<SliderControlProps> = ({
   };
 
   return (
-    <div className="group">
-      <div className="flex justify-between items-baseline mb-3">
+    <div className="group mb-4">
+      <div className="flex justify-between items-baseline mb-3 select-none">
         <h2 className="text-xl italic text-[#ccc]">{label}</h2>
         <span className="text-xs text-[var(--text-dim)]">
           {value}{suffix}
