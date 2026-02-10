@@ -1,71 +1,49 @@
-# Digital Abstraction
+# abstract
 
-A collection of image processing tools for creating various artistic effects.
+turn images into art. pixel by pixel.
 
-## Features
+live at **[abstract.alfaoz.dev](https://abstract.alfaoz.dev)**
 
-- **Bitmapper**: Creates blocky, pixelated abstractions with configurable grid density and color
-- **Halftone**: Simulates CMYK print process with adjustable dot patterns
-- **Glyph**: ASCII art generator with multiple character presets
-- **Plotter**: Topographic line plotting effect
-- **Diffusion**: Error diffusion dithering with multiple algorithms (Floyd-Steinberg, Atkinson, Lite)
+## what it does
 
-## Project Structure
+a browser-based image processing toolkit. drop an image, pick an effect, tweak the parameters, export your creation. everything runs client-side — your images never leave your browser.
 
-```
-src/
-├── components/         # React UI components
-│   ├── controls/       # Tool-specific control panels
-│   ├── Canvas.tsx      # Canvas display component
-│   ├── Sidebar.tsx     # Main sidebar layout
-│   └── ...
-├── engines/            # Rendering engines (one per tool)
-│   ├── BaseEngine.ts   # Shared base class
-│   ├── BitmapperEngine.ts
-│   ├── HalftoneEngine.ts
-│   └── ...
-├── utils/              # Shared utilities
-│   └── canvas.ts       # Canvas operations (scaling, pixel sampling, etc.)
-├── types/              # TypeScript type definitions
-├── constants/          # App constants (colors, presets, etc.)
-└── App.tsx             # Main application
-```
+## effects
 
-## Installation
+- **bitmapper**: blocky pixelation with configurable grid density
+- **halftone**: cmyk print simulation with adjustable dot patterns
+- **glyph**: ascii art with multiple character sets
+- **plotter**: topographic line art
+- **diffusion**: error diffusion dithering (floyd-steinberg, atkinson, lite)
+- **pixel sort**: glitch art sorting pixels by brightness
+- **stippling**: pointillism effect
+- **chromatic**: color channel separation and displacement
+- **spiral**: spiral pattern rendering
+- **quadtree**: recursive subdivision based on detail
+- **circuit bender**: databending glitch effects
+- **circle pack**: space-filling circles
+
+## tech stack
+
+react, typescript, tailwind css, vite, canvas api.
+
+## running locally
 
 ```bash
+git clone https://github.com/alfaoz/abstract.git
+cd abstract
 npm install
-```
-
-## Development
-
-```bash
 npm run dev
 ```
 
-## Build
+requires node 18+.
 
-```bash
-npm run build
-```
+## contributing
 
-## Architecture
+found a bug? want to add an effect?
 
-### Rendering Engines
+open an issue or pr.
 
-Each tool has its own rendering engine that extends `BaseEngine`:
+## license
 
-- Shared canvas setup logic in `BaseEngine`
-- Tool-specific rendering in individual engine classes
-- Clean separation of concerns
-
-### Adding New Tools
-
-1. Create a new engine in `src/engines/NewEngine.ts`
-2. Define settings interface in `src/types/index.ts`
-3. Create controls component in `src/components/controls/NewControls.tsx`
-4. Add tool to `ToolType` union and update `App.tsx`
-
-## License
-
-© 2025 alfaoz.dev
+mit
